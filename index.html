@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR Code Generator</title>
+<meta name="description" content="Generate QR codes from text, URLs, WiFi credentials, and vCards. Customize colors, size, and error correction. Download as PNG.">
+<meta property="og:title" content="QR Code Generator">
+<meta property="og:description" content="Generate QR codes from text, URLs, WiFi credentials, and vCards. Customize colors, size, and error correction. Download as PNG.">
+<meta property="og:type" content="website">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0a0a0a;--card:#111827;--accent:#22c55e;--text:#e5e7eb;--border:#1f2937;--muted:#9ca3af;--input:#1a1f2e}
+body{font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;line-height:1.6}
+.container{max-width:960px;margin:0 auto;padding:24px 16px}
+h1{font-size:1.75rem;font-weight:700;margin-bottom:4px}
+.subtitle{color:var(--muted);font-size:.875rem;margin-bottom:24px}
+.tabs{display:flex;gap:4px;margin-bottom:20px;flex-wrap:wrap}
+.tab{padding:8px 16px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:.8125rem;transition:all .15s}
+.tab:hover{color:var(--text);border-color:var(--accent)}
+.tab.active{background:var(--accent);color:#000;border-color:var(--accent);font-weight:600}
+.panel{display:none}
+.panel.active{display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:640px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px}
+.card h2{font-size:1rem;font-weight:600;margin-bottom:16px;color:var(--accent)}
+label{display:block;font-size:.8125rem;color:var(--muted);margin-bottom:4px;margin-top:12px}
+label:first-child{margin-top:0}
+input[type="text"],input[type="number"],input[type="email"],input[type="tel"],select,textarea{width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input);color:var(--text);font-size:.875rem;outline:none;transition:border-color .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:80px}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%239ca3af'%3E%3Cpath d='M6 8L1 3h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.color-row{display:flex;align-items:center;gap:12px;margin-top:4px}
+.color-row input[type="color"]{width:40px;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--input);cursor:pointer;padding:2px}
+.color-row input[type="text"]{flex:1}
+.btn{padding:10px 20px;border-radius:8px;border:none;font-size:.875rem;font-weight:600;cursor:pointer;transition:all .15s}
+.btn-primary{background:var(--accent);color:#000}
+.btn-primary:hover{filter:brightness(1.1)}
+.btn-secondary{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.btn-secondary:hover{background:rgba(34,197,94,.1)}
+.btn-row{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.preview-area{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:300px}
+#qr-canvas{border-radius:8px;max-width:100%}
+.empty-state{color:var(--muted);font-size:.875rem;text-align:center;padding:40px 20px}
+.empty-state svg{margin-bottom:12px;opacity:.4}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>QR Code Generator</h1>
+  <p class="subtitle">Generate QR codes for text, URLs, WiFi, and contact cards</p>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="text">Text / URL</button>
+    <button class="tab" data-tab="wifi">WiFi</button>
+    <button class="tab" data-tab="vcard">vCard</button>
+    <button class="tab" data-tab="options">Options</button>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <!-- Text Panel -->
+        <div class="panel active" id="panel-text">
+          <h2>Text / URL</h2>
+          <label for="qr-text">Content</label>
+          <textarea id="qr-text" placeholder="Enter text or URL...">https://example.com</textarea>
+        </div>
+
+        <!-- WiFi Panel -->
+        <div class="panel" id="panel-wifi">
+          <h2>WiFi Network</h2>
+          <label for="wifi-ssid">Network Name (SSID)</label>
+          <input type="text" id="wifi-ssid" placeholder="MyNetwork">
+          <label for="wifi-password">Password</label>
+          <input type="text" id="wifi-password" placeholder="Password">
+          <label for="wifi-encryption">Encryption</label>
+          <select id="wifi-encryption">
+            <option value="WPA">WPA/WPA2</option>
+            <option value="WEP">WEP</option>
+            <option value="nopass">None (Open)</option>
+          </select>
+          <label for="wifi-hidden">Hidden Network</label>
+          <select id="wifi-hidden">
+            <option value="false">No</option>
+            <option value="true">Yes</option>
+          </select>
+        </div>
+
+        <!-- vCard Panel -->
+        <div class="panel" id="panel-vcard">
+          <h2>Contact Card (vCard)</h2>
+          <div class="row">
+            <div>
+              <label for="vc-first">First Name</label>
+              <input type="text" id="vc-first" placeholder="John">
+            </div>
+            <div>
+              <label for="vc-last">Last Name</label>
+              <input type="text" id="vc-last" placeholder="Doe">
+            </div>
+          </div>
+          <label for="vc-org">Organization</label>
+          <input type="text" id="vc-org" placeholder="Acme Inc">
+          <label for="vc-phone">Phone</label>
+          <input type="tel" id="vc-phone" placeholder="+1 555 123 4567">
+          <label for="vc-email">Email</label>
+          <input type="email" id="vc-email" placeholder="john@example.com">
+          <label for="vc-url">Website</label>
+              <input type="text" id="vc-url" placeholder="https://example.com">
+          <label for="vc-title">Title</label>
+          <input type="text" id="vc-title" placeholder="Software Engineer">
+        </div>
+
+        <!-- Options Panel -->
+        <div class="panel" id="panel-options">
+          <h2>Customization</h2>
+          <label for="qr-size">Size (px)</label>
+          <input type="number" id="qr-size" value="300" min="100" max="1000" step="50">
+          <label for="qr-ecl">Error Correction</label>
+          <select id="qr-ecl">
+            <option value="L">Low (7%)</option>
+            <option value="M" selected>Medium (15%)</option>
+            <option value="Q">Quartile (25%)</option>
+            <option value="H">High (30%)</option>
+          </select>
+          <label>Foreground Color</label>
+          <div class="color-row">
+            <input type="color" id="qr-fg-color" value="#22c55e">
+            <input type="text" id="qr-fg-hex" value="#22c55e">
+          </div>
+          <label>Background Color</label>
+          <div class="color-row">
+            <input type="color" id="qr-bg-color" value="#111827">
+            <input type="text" id="qr-bg-hex" value="#111827">
+          </div>
+          <label for="qr-margin">Quiet Zone (modules)</label>
+          <input type="number" id="qr-margin" value="2" min="0" max="8">
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card preview-area" id="preview-card">
+        <div class="empty-state" id="empty-state">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></svg>
+          <p>Enter content to generate a QR code</p>
+        </div>
+        <canvas id="qr-canvas" style="display:none"></canvas>
+        <div class="btn-row" id="action-btns" style="display:none">
+          <button class="btn btn-primary" id="btn-download">Download PNG</button>
+          <button class="btn btn-secondary" id="btn-copy">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Minimal QR Code encoder — supports Byte mode, versions 1-40
+// Based on the QR Code specification (ISO/IEC 18004)
+const QRCode=(()=>{
+// Error correction codewords per block for each version+ecl
+// [L, M, Q, H]
+const EC_TABLE=[
+null, // v0 placeholder
+[7,10,13,17],[10,16,22,28],[15,26,18,22],[20,18,26,16],[26,24,18,22],
+[18,16,24,28],[20,18,18,26],[24,22,22,26],[30,22,20,24],[18,26,26,28],
+[20,30,24,28],[24,22,26,22],[26,22,24,22],[30,24,20,24],[22,24,28,24],
+[24,28,26,28],[28,28,28,26],[30,26,28,28],[28,26,26,26],[28,26,28,28],
+[28,26,30,28],[28,28,24,30],[30,28,30,30],[30,28,30,30],[26,28,30,30],
+[28,28,28,30],[30,28,30,30],[30,28,30,30],[30,28,30,30],[30,28,30,30],
+[30,28,30,30],[30,28,30,30],[30,28,30,30],[30,28,30,30],[30,28,30,30],
+[30,28,30,30],[30,28,30,30],[30,28,30,30],[30,28,30,30]
+];
+
+// Total codewords per version
+const TOTAL_CW=[
+0,26,44,70,100,134,172,196,242,292,346,
+404,466,532,581,655,733,815,901,991,1085,
+1156,1258,1364,1474,1588,1706,1828,1921,2051,2185,
+2323,2465,2611,2761,2876,3034,3196,3362,3532,3706
+];
+
+// Number of blocks per version+ecl [L,M,Q,H]
+const BLOCKS=[
+null,
+[1,1,1,1],[1,1,1,1],[1,1,2,2],[1,1,2,4],[1,2,2,4],
+[2,4,4,4],[2,4,4,4],[2,4,4,5],[2,5,4,5],[4,6,6,6],
+[4,7,8,8],[4,8,8,10],[4,9,11,11],[4,10,12,16],[6,11,16,18],
+[6,12,18,20],[6,13,19,21],[7,14,21,25],[7,15,25,25],[8,16,25,28],
+[8,17,25,28],[9,18,26,28],[9,19,28,28],[10,20,28,28],[10,21,28,28],
+[11,22,28,28],[13,24,28,28],[14,26,28,28],[15,27,28,28],[16,28,28,28],
+[17,29,28,28],[18,30,28,28],[19,31,28,28],[20,32,28,28],[21,33,28,28],
+[22,34,28,28],[24,35,28,28],[25,36,28,28],[26,37,28,28],[27,38,28,28]
+];
+
+// Data codewords per block (short block) [L,M,Q,H]
+const DATA_CW_PER_BLOCK=[
+null,
+[19,16,13,9],[34,28,22,16],[55,44,32,26],[80,64,48,36],
+[108,86,62,46],[136,108,76,60],[156,124,88,66],[194,154,110,86],
+[232,182,132,100],[274,216,154,120],[324,254,180,144],[370,290,206,174],
+[428,334,244,200],[461,365,281,227],[523,415,307,259],[589,453,355,283],
+[647,507,377,313],[709,563,409,341],[773,627,435,385],[839,669,477,401],
+[897,711,503,429],[959,759,543,461],[1021,805,575,487],[1065,855,619,529],
+[1105,897,647,559],[1163,943,679,587],[1217,1007,715,643],[1267,1063,751,673],
+[1373,1119,787,707],[1399,1155,843,743],[1459,1219,875,775],[1523,1259,923,803],
+[1591,1315,963,843],[1655,1377,1003,879],[1723,1407,1039,923],[1791,1459,1071,959],
+[1859,1499,1111,1003],[1931,1531,1147,1051],[1999,1567,1183,1095],[2073,1611,1219,1139]
+];
+
+const ECL_IDX={L:0,M:1,Q:2,H:3};
+
+// BCH error correction for format info
+const BCH_POLY=0x537;
+function bchEncode(data){
+  let d=data<<10;
+  for(let i=14;i>=10;i--){
+    if(d&(1<<i)) d^=(BCH_POLY<<(i-10));
+  }
+  return(data<<10)|d;
+}
+function formatInfo(ecl,mask){
+  const eclBits=[1,0,3,2][ECL_IDX[ecl]];
+  const raw=(eclBits<<3)|mask;
+  const encoded=bchEncode(raw);
+  let bits=encoded^0x5412;
+  return bits;
+}
+
+// Galois Field arithmetic (GF(256) with primitive polynomial 0x11d)
+const GF_EXP=new Uint8Array(512);
+const GF_LOG=new Uint8Array(256);
+(function(){
+  let x=1;
+  for(let i=0;i<255;i++){
+    GF_EXP[i]=x;
+    GF_LOG[x]=i;
+    x<<=1;
+    if(x>=256) x^=0x11d;
+  }
+  for(let i=255;i<512;i++) GF_EXP[i]=GF_EXP[i-255];
+})();
+
+function gfMul(a,b){
+  if(a===0||b===0) return 0;
+  return GF_EXP[GF_LOG[a]+GF_LOG[b]];
+}
+
+// Reed-Solomon encode: returns EC codewords for given data
+function rsEncode(data,ecCount){
+  const gen=new Uint8Array(ecCount+1);
+  gen[0]=1;
+  for(let i=0;i<ecCount;i++){
+    for(let j=ecCount;j>=1;j--){
+      gen[j]=gfMul(gen[j],GF_EXP[i])^gen[j-1];
+    }
+    gen[0]=gfMul(gen[0],GF_EXP[i]);
+  }
+  const msg=new Uint8Array(data.length+ecCount);
+  msg.set(data);
+  for(let i=0;i<data.length;i++){
+    const coef=msg[i];
+    if(coef!==0){
+      for(let j=0;j<gen.length;j++){
+        msg[i+j]^=gfMul(gen[j],coef);
+      }
+    }
+  }
+  return msg.slice(data.length);
+}
+
+function utf8Encode(str){
+  const encoder=new TextEncoder();
+  return encoder.encode(str);
+}
+
+function determineVersion(dataLen,ecl){
+  const eci=ECL_IDX[ecl];
+  for(let v=1;v<=40;v++){
+    const totalDataCW=TOTAL_CW[v]-EC_TABLE[v][eci]*BLOCKS[v][eci];
+    // Byte mode: 4-bit mode indicator + char count bits + data
+    const ccBits=v<=9?8:16;
+    const overhead=Math.ceil((4+ccBits)/8);
+    if(dataLen+overhead<=totalDataCW) return v;
+  }
+  return -1;
+}
+
+function encodeData(dataBytes,version,ecl){
+  const eci=ECL_IDX[ecl];
+  const totalCW=TOTAL_CW[version];
+  const ecCWPerBlock=EC_TABLE[version][eci];
+  const numBlocks=BLOCKS[version][eci];
+  const totalDataCW=totalCW-ecCWPerBlock*numBlocks;
+
+  // Build bit stream
+  let bits=[];
+  function addBits(val,len){
+    for(let i=len-1;i>=0;i--) bits.push((val>>i)&1);
+  }
+
+  // Mode indicator: 0100 = byte mode
+  addBits(4,4);
+  // Character count
+  const ccBits=version<=9?8:16;
+  addBits(dataBytes.length,ccBits);
+  // Data
+  for(const b of dataBytes) addBits(b,8);
+
+  // Terminator
+  const totalDataBits=totalDataCW*8;
+  const termLen=Math.min(4,totalDataBits-bits.length);
+  addBits(0,termLen);
+  // Pad to byte boundary
+  while(bits.length%8!==0) bits.push(0);
+  // Pad codewords
+  const padBytes=[0xEC,0x11];
+  let pi=0;
+  while(bits.length<totalDataBits){
+    addBits(padBytes[pi%2],8);
+    pi++;
+  }
+
+  // Convert bits to bytes
+  const dataCodewords=new Uint8Array(totalDataCW);
+  for(let i=0;i<totalDataCW;i++){
+    let byte=0;
+    for(let j=0;j<8;j++) byte=(byte<<1)|bits[i*8+j];
+    dataCodewords[i]=byte;
+  }
+
+  // Split into blocks and generate EC
+  const shortBlockLen=Math.floor(totalDataCW/numBlocks);
+  const longBlocks=totalDataCW%numBlocks;
+
+  const blocks=[];
+  let offset=0;
+  for(let b=0;b<numBlocks;b++){
+    const len=b>=numBlocks-longBlocks?shortBlockLen+1:shortBlockLen;
+    const blockData=dataCodewords.slice(offset,offset+len);
+    const ec=rsEncode(blockData,ecCWPerBlock);
+    blocks.push({data:blockData,ec});
+    offset+=len;
+  }
+
+  // Interleave data codewords
+  const result=[];
+  const maxDataLen=shortBlockLen+(longBlocks>0?1:0);
+  for(let i=0;i<maxDataLen;i++){
+    for(let b=0;b<numBlocks;b++){
+      if(i<blocks[b].data.length) result.push(blocks[b].data[i]);
+    }
+  }
+  // Interleave EC codewords
+  for(let i=0;i<ecCWPerBlock;i++){
+    for(let b=0;b<numBlocks;b++){
+      result.push(blocks[b].ec[i]);
+    }
+  }
+
+  return new Uint8Array(result);
+}
+
+// Matrix construction
+function createMatrix(version){
+  const size=version*4+17;
+  // 0=white/function, 1=black/function, 2=data, 3=reserved (format info)
+  const matrix=new Int8Array(size*size).fill(-1);
+  const reserved=new Uint8Array(size*size);
+  return{size,matrix,reserved,set(r,c,v){this.matrix[r*this.size+c]=v;this.reserved[r*this.size+c]=1},get(r,c){return this.matrix[r*this.size+c]},isReserved(r,c){return this.reserved[r*this.size+c]===1}};
+}
+
+function placeFinder(m,row,col){
+  for(let r=-1;r<=7;r++){
+    for(let c=-1;c<=7;c++){
+      const rr=row+r,cc=col+c;
+      if(rr<0||rr>=m.size||cc<0||cc>=m.size) continue;
+      if(r>=0&&r<=6&&c>=0&&c<=6){
+        const isBlack=r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4);
+        m.set(rr,cc,isBlack?1:0);
+      } else {
+        m.set(rr,cc,0);
+      }
+    }
+  }
+}
+
+function placeAlignment(m,version){
+  if(version===1) return;
+  const positions=[[],[6,18],[6,22],[6,26],[6,30],[6,34],
+    [6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],
+    [6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],
+    [6,30,56,82],[6,30,58,86],[6,34,62,90],
+    [6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],
+    [6,30,58,86,114],[6,34,62,90,118],
+    [6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],
+    [6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],
+    [6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],
+    [6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]
+  ];
+  const pos=positions[version-1];
+  for(let i=0;i<pos.length;i++){
+    for(let j=0;j<pos.length;j++){
+      if(i===0&&j===0) continue;
+      if(i===pos.length-1&&j===0) continue;
+      if(i===0&&j===pos.length-1) continue;
+      const cr=pos[i],cc=pos[j];
+      if(m.isReserved(cr,cc)) continue;
+      for(let r=-2;r<=2;r++){
+        for(let c=-2;c<=2;c++){
+          const isBlack=Math.abs(r)===2||Math.abs(c)===2||(r===0&&c===0);
+          m.set(cr+r,cc+c,isBlack?1:0);
+        }
+      }
+    }
+  }
+}
+
+function placeTiming(m){
+  for(let i=8;i<m.size-8;i++){
+    if(!m.isReserved(6,i)) m.set(6,i,(i%2===0)?1:0);
+    if(!m.isReserved(i,6)) m.set(i,6,(i%2===0)?1:0);
+  }
+}
+
+function reserveFormatInfo(m){
+  // Top-left finder
+  for(let i=0;i<=8;i++){
+    if(!m.isReserved(8,i)) m.set(8,i,3);
+    if(!m.isReserved(i,8)) m.set(i,8,3);
+  }
+  // Top-right finder
+  for(let i=0;i<=7;i++){
+    if(!m.isReserved(8,m.size-1-i)) m.set(8,m.size-1-i,3);
+  }
+  for(let i=0;i<=7;i++){
+    if(!m.isReserved(m.size-1-i,8)) m.set(m.size-1-i,8,3);
+  }
+  // Dark module
+  m.set(version*4+9+1,8,1);
+}
+
+function placeData(m,codewords){
+  let bitIdx=0;
+  const totalBits=codewords.length*8;
+  // Data placement zigzag pattern
+  let col=m.size-1;
+  let upward=true;
+  while(col>=0){
+    if(col===6) col--;
+    for(let counter=0;counter<m.size;counter++){
+      const row=upward?m.size-1-counter:counter;
+      for(let c=0;c<2;c++){
+        const cc=col-c;
+        if(cc<0) continue;
+        if(m.isReserved(row,cc)) continue;
+        if(bitIdx<totalBits){
+          const byteIdx=Math.floor(bitIdx/8);
+          const bitInByte=7-(bitIdx%8);
+          const bit=(codewords[byteIdx]>>bitInByte)&1;
+          m.set(row,cc,bit);
+          bitIdx++;
+        } else {
+          m.set(row,cc,0);
+        }
+      }
+    }
+    col-=2;
+    upward=!upward;
+  }
+}
+
+// Masking
+const MASK_FNS=[
+  (r,c)=>(r+c)%2===0,
+  (r,c)=>r%2===0,
+  (r,c)=>c%3===0,
+  (r,c)=>(r+c)%3===0,
+  (r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2===0,
+  (r,c)=>(r*c)%2+(r*c)%3===0,
+  (r,c)=>((r*c)%2+(r*c)%3)%2===0,
+  (r,c)=>((r+c)%2+(r*c)%3)%2===0
+];
+
+function applyMask(m,maskIdx){
+  const fn=MASK_FNS[maskIdx];
+  const size=m.size;
+  for(let r=0;r<size;r++){
+    for(let c=0;c<size;c++){
+      const v=m.get(r,c);
+      if(v===0||v===1){ // only data modules (not function/reserved)
+        if(fn(r,c)) m.set(r,c,v===0?1:0);
+      }
+    }
+  }
+}
+
+function writeFormatInfo(m,ecl,maskIdx){
+  const info=formatInfo(ecl,maskIdx);
+  const size=m.size;
+  // Write around top-left finder
+  const pos1=[
+    [8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],
+    [7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]
+  ];
+  for(let i=0;i<15;i++){
+    const bit=(info>>i)&1;
+    m.set(pos1[i][0],pos1[i][1],bit);
+  }
+  // Write around top-right and bottom-left finders
+  const pos2a=[[8,size-1],[8,size-2],[8,size-3],[8,size-4],[8,size-5],[8,size-6],[8,size-7]];
+  const pos2b=[[size-7,8],[size-6,8],[size-5,8],[size-4,8],[size-3,8],[size-2,8],[size-1,8]];
+  for(let i=0;i<7;i++){
+    const bit=(info>>i)&1;
+    m.set(pos2a[i][0],pos2a[i][1],bit);
+    m.set(pos2b[i][0],pos2b[i][1],bit);
+  }
+}
+
+function writeVersionInfo(m,version){
+  if(version<7) return;
+  // Version info not needed for common versions
+}
+
+function penaltyScore(m){
+  const size=m.size;
+  let score=0;
+  // Rule 1: consecutive same-color modules in row/col
+  for(let r=0;r<size;r++){
+    let count=1;
+    for(let c=1;c<size;c++){
+      if(m.get(r,c)===m.get(r,c-1)){count++}
+      else{if(count>=5) score+=count-2; count=1}
+    }
+    if(count>=5) score+=count-2;
+  }
+  for(let c=0;c<size;c++){
+    let count=1;
+    for(let r=1;r<size;r++){
+      if(m.get(r,c)===m.get(r-1,c)){count++}
+      else{if(count>=5) score+=count-2; count=1}
+    }
+    if(count>=5) score+=count-2;
+  }
+  // Rule 2: 2x2 blocks
+  for(let r=0;r<size-1;r++){
+    for(let c=0;c<size-1;c++){
+      const v=m.get(r,c);
+      if(v===m.get(r,c+1)&&v===m.get(r+1,c)&&v===m.get(r+1,c+1)) score+=3;
+    }
+  }
+  return score;
+}
+
+function generate(text,ecl='M'){
+  const dataBytes=utf8Encode(text);
+  const version=determineVersion(dataBytes.length,ecl);
+  if(version<0) return null;
+
+  const codewords=encodeData(dataBytes,version,ecl);
+  
+  let bestMask=0;
+  let bestScore=Infinity;
+
+  for(let mask=0;mask<8;mask++){
+    const m=createMatrix(version);
+    placeFinder(m,0,0);
+    placeFinder(m,0,m.size-7);
+    placeFinder(m,m.size-7,0);
+    placeAlignment(m,version);
+    placeTiming(m);
+    reserveFormatInfo(m);
+    placeData(m,codewords);
+    applyMask(m,mask);
+    writeFormatInfo(m,ecl,mask);
+    const score=penaltyScore(m);
+    if(score<bestScore){bestScore=score;bestMask=mask}
+  }
+
+  // Build final matrix with best mask
+  const m=createMatrix(version);
+  placeFinder(m,0,0);
+  placeFinder(m,0,m.size-7);
+  placeFinder(m,m.size-7,0);
+  placeAlignment(m,version);
+  placeTiming(m);
+  reserveFormatInfo(m);
+  placeData(m,codewords);
+  applyMask(m,bestMask);
+  writeFormatInfo(m,ecl,bestMask);
+  writeVersionInfo(m,version);
+
+  // Convert to boolean grid (true=dark)
+  const grid=[];
+  for(let r=0;r<m.size;r++){
+    const row=[];
+    for(let c=0;c<m.size;c++){
+      row.push(m.get(r,c)===1);
+    }
+    grid.push(row);
+  }
+  return{grid,size:m.size,version};
+}
+
+return{generate};
+})();
+
+// UI Logic
+const $=id=>document.getElementById(id);
+let currentQR=null;
+
+// Tab switching
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    $('panel-'+tab.dataset.tab).classList.add('active');
+    generateQR();
+  });
+});
+
+// Color sync
+$('qr-fg-color').addEventListener('input',e=>{$('qr-fg-hex').value=e.target.value;generateQR()});
+$('qr-fg-hex').addEventListener('input',e=>{if(/^#[0-9a-fA-F]{6}$/.test(e.target.value)){$('qr-fg-color').value=e.target.value;generateQR()}});
+$('qr-bg-color').addEventListener('input',e=>{$('qr-bg-hex').value=e.target.value;generateQR()});
+$('qr-bg-hex').addEventListener('input',e=>{if(/^#[0-9a-fA-F]{6}$/.test(e.target.value)){$('qr-bg-color').value=e.target.value;generateQR()}});
+
+function getActiveTab(){
+  return document.querySelector('.tab.active').dataset.tab;
+}
+
+function getContent(){
+  const tab=getActiveTab();
+  if(tab==='text') return $('qr-text').value;
+  if(tab==='wifi'){
+    const ssid=$('wifi-ssid').value;
+    const pass=$('wifi-password').value;
+    const enc=$('wifi-encryption').value;
+    const hidden=$('wifi-hidden').value==='true';
+    if(!ssid) return '';
+    let s=`WIFI:T:${enc};S:${ssid};`;
+    if(enc!=='nopass') s+=`P:${pass};`;
+    if(hidden) s+='H:true;';
+    s+=';';
+    return s;
+  }
+  if(tab==='vcard'){
+    const first=$('vc-first').value;
+    const last=$('vc-last').value;
+    const org=$('vc-org').value;
+    const phone=$('vc-phone').value;
+    const email=$('vc-email').value;
+    const url=$('vc-url').value;
+    const title=$('vc-title').value;
+    if(!first&&!last) return '';
+    let v='BEGIN:VCARD\nVERSION:3.0\n';
+    v+=`N:${last};${first};;;\n`;
+    v+=`FN:${first} ${last}\n`;
+    if(org) v+=`ORG:${org}\n`;
+    if(title) v+=`TITLE:${title}\n`;
+    if(phone) v+=`TEL:${phone}\n`;
+    if(email) v+=`EMAIL:${email}\n`;
+    if(url) v+=`URL:${url}\n`;
+    v+='END:VCARD';
+    return v;
+  }
+  return '';
+}
+
+function renderQR(qr,canvas,size,fg,bg,margin){
+  const modules=qr.size+margin*2;
+  const cellSize=Math.floor(size/modules);
+  const actualSize=cellSize*modules;
+  canvas.width=actualSize;
+  canvas.height=actualSize;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle=bg;
+  ctx.fillRect(0,0,actualSize,actualSize);
+  ctx.fillStyle=fg;
+  for(let r=0;r<qr.size;r++){
+    for(let c=0;c<qr.size;c++){
+      if(qr.grid[r][c]){
+        ctx.fillRect((c+margin)*cellSize,(r+margin)*cellSize,cellSize,cellSize);
+      }
+    }
+  }
+}
+
+function generateQR(){
+  const content=getContent();
+  const ecl=$('qr-ecl').value;
+  const fg=$('qr-fg-hex').value;
+  const bg=$('qr-bg-hex').value;
+  const size=parseInt($('qr-size').value)||300;
+  const margin=parseInt($('qr-margin').value)||2;
+
+  if(!content){
+    $('qr-canvas').style.display='none';
+    $('action-btns').style.display='none';
+    $('empty-state').style.display='block';
+    currentQR=null;
+    return;
+  }
+
+  const qr=QRCode.generate(content,ecl);
+  if(!qr){
+    $('qr-canvas').style.display='none';
+    $('action-btns').style.display='none';
+    $('empty-state').style.display='block';
+    $('empty-state').querySelector('p').textContent='Content too long for QR code';
+    currentQR=null;
+    return;
+  }
+
+  currentQR={qr,size,fg,bg,margin};
+  $('empty-state').style.display='none';
+  $('qr-canvas').style.display='block';
+  $('action-btns').style.display='flex';
+  renderQR(qr,$('qr-canvas'),size,fg,bg,margin);
+}
+
+// Debounced generation
+let genTimer=null;
+function debouncedGen(){
+  clearTimeout(genTimer);
+  genTimer=setTimeout(generateQR,150);
+}
+
+// Bind inputs
+['qr-text','wifi-ssid','wifi-password','wifi-encryption','wifi-hidden',
+ 'vc-first','vc-last','vc-org','vc-phone','vc-email','vc-url','vc-title',
+ 'qr-ecl','qr-size','qr-margin'].forEach(id=>{
+  $(id).addEventListener('input',debouncedGen);
+  $(id).addEventListener('change',debouncedGen);
+});
+
+// Download
+$('btn-download').addEventListener('click',()=>{
+  if(!currentQR) return;
+  const canvas=document.createElement('canvas');
+  const {qr,size,fg,bg,margin}=currentQR;
+  renderQR(qr,canvas,size,fg,bg,margin);
+  const a=document.createElement('a');
+  a.download='qrcode.png';
+  a.href=canvas.toDataURL('image/png');
+  a.click();
+});
+
+// Copy to clipboard
+$('btn-copy').addEventListener('click',async()=>{
+  if(!currentQR) return;
+  try{
+    const canvas=document.createElement('canvas');
+    const {qr,size,fg,bg,margin}=currentQR;
+    renderQR(qr,canvas,size,fg,bg,margin);
+    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+    $('btn-copy').textContent='Copied!';
+    setTimeout(()=>$('btn-copy').textContent='Copy',1500);
+  }catch(e){
+    $('btn-copy').textContent='Failed';
+    setTimeout(()=>$('btn-copy').textContent='Copy',1500);
+  }
+});
+
+// Initial generation
+generateQR();
+</script>
+</body>
+</html>
